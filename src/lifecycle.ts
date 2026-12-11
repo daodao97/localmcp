@@ -10,7 +10,7 @@ export const stateDir = resolve(homedir(), '.localmcp');
 export const logFile = resolve(stateDir, 'agent.log');
 const endpoint = controlEndpoint(stateDir);
 const lockFile = resolve(stateDir, 'control.lock');
-export interface Status { status: 'running' | 'stopped'; pid: number | null; url: string | null; config: string; log: string; ready: boolean }
+export interface Status { status: 'running' | 'stopped'; pid: number | null; url: string | null; oauthUrl?: string | null; config: string; log: string; ready: boolean }
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export function request(command = 'status'): Promise<Status> {
@@ -35,7 +35,8 @@ export async function status(): Promise<Status> {
 }
 
 export function printStatus(value: Status) {
-  console.log(`Status: ${value.status}\nPID: ${value.pid ?? '-'}\nMCP URL: ${value.url ?? '-'}\nConfig: ${value.config}\nLog: ${value.log}`);
+  const oauthLine = value.oauthUrl ? `\nOAuth URL: ${value.oauthUrl}` : '';
+  console.log(`Status: ${value.status}\nPID: ${value.pid ?? '-'}\nMCP URL: ${value.url ?? '-'}${oauthLine}\nConfig: ${value.config}\nLog: ${value.log}`);
 }
 
 // Serialize lifecycle commands, including concurrent startup from different terminals.

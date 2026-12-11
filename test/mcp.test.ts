@@ -18,13 +18,13 @@ test('stable MCP gateways discover, validate and forward external tools', async 
   await client.connect(transport);
   const call=(name:string,args:Record<string,unknown>={})=>client.callTool({name,arguments:args}) as Promise<any>;
   const top=await client.listTools();
-  assert.equal(top.tools.length,20);
+  assert.equal(top.tools.length,10);
   assert.ok(!top.tools.some(tool=>tool.name.startsWith('external_')));
   const gateway=top.tools.find(tool=>tool.name==='call_mcp_tool')!;
   assert.equal(gateway.annotations?.readOnlyHint,false);
   assert.equal(gateway.annotations?.destructiveHint,true);
   assert.equal(gateway.annotations?.openWorldHint,true);
-  assert.deepEqual(JSON.parse((await call('list_mcp_servers')).content[0].text),{servers:[{name:'external'}]});
+  assert.deepEqual(JSON.parse((await call('list_mcp_tools')).content[0].text),{servers:[{name:'external'}]});
   const discovered=JSON.parse((await call('list_mcp_tools',{server:'external'})).content[0].text);
   assert.deepEqual(discovered.tools.map((tool:any)=>tool.name),['echo','second']);
   assert.deepEqual(discovered.tools[0].inputSchema.required,['text']);

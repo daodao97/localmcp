@@ -23,7 +23,7 @@
   ],
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "npm run clean && tsc",
+    "build": "npm run clean && tsc && node -e \"require('node:fs').chmodSync('dist/index.js',0o755)\"",
     "start": "node dist/agent.js",
     "stdio": "node dist/index.js stdio",
     "http": "node dist/index.js http",

@@ -37,7 +37,7 @@ test('stdio hot reload preserves calls and processes, rejects bad config and sur
   const call=(name:string,args:Record<string,unknown>={})=>client.callTool({name,arguments:args}) as Promise<any>;
   const info=async()=>JSON.parse((await call('workspace_info')).content[0].text);
   const top=await client.listTools();
-  const processResult=JSON.parse((await call('start_process',{command:'cat'})).content[0].text);
+  const processResult=JSON.parse((await call('manage_process',{action:'start',command:'cat'})).content[0].text);
   await writeFile(path,'{bad');
   await until(async()=>logs.includes('hot-reload rejected'));
   assert.equal((await info()).workspace,'first');
@@ -52,7 +52,7 @@ test('stdio hot reload preserves calls and processes, rejects bad config and sur
   const staged=join(root,'staged.json');await writeFile(staged,JSON.stringify(settings));await rename(staged,path);
   await until(async()=>(await info()).workspace==='second');
   assert.equal(JSON.parse((await running).content[0].text).output,'finished');
-  const processes=JSON.parse((await call('list_processes')).content[0].text);
+  const processes=JSON.parse((await call('manage_process',{action:'list'})).content[0].text);
   assert.ok(processes.some((p:any)=>p.processId===processResult.processId&&p.running));
   assert.deepEqual(await client.listTools(),top);
   // Deletion does not reset to defaults, and creating the file again is detected.
@@ -62,11 +62,11 @@ test('stdio hot reload preserves calls and processes, rejects bad config and sur
   // Retiring an MCP server must drain its already-started tool calls.
   settings.mcpServers={fixture:{command:process.execPath,args:[resolve('test/fixtures/mcp-server.mjs')]}};
   await writeFile(path,JSON.stringify(settings));
-  await until(async()=>JSON.parse((await call('list_mcp_servers')).content[0].text).servers.length===1);
+  await until(async()=>JSON.parse((await call('list_mcp_tools')).content[0].text).servers.length===1);
   const external=call('call_mcp_tool',{server:'fixture',tool:'echo',arguments:{text:'slow'}});
   await pause(100);
   settings.mcpServers={};await writeFile(path,JSON.stringify(settings));
-  await until(async()=>JSON.parse((await call('list_mcp_servers')).content[0].text).servers.length===0);
+  await until(async()=>JSON.parse((await call('list_mcp_tools')).content[0].text).servers.length===0);
   assert.equal((await external).isError,false);
-  await call('stop_process',{processId:processResult.processId});
+  await call('manage_process',{action:'stop',processId:processResult.processId});
 });

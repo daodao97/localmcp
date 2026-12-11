@@ -35,10 +35,11 @@ test('command results, nonzero exit, bounded output and timeout', async t => {
 test('real SDK stdio initialization and create/read/edit/list round trip', async t => {
   const root = await temp(t);
   const client = new Client({name:'test',version:'1'});
-  const transport = new StdioClientTransport({command:process.execPath,args:[resolve('dist/index.js'),'stdio'],env:{LOCALMCP_ROOT:root,LOCALMCP_CONFIG:'/nonexistent/localmcp-test.json'},stderr:'pipe'});
+  const inheritedEnv = 'a test value\nwith a second line';
+  const transport = new StdioClientTransport({command:process.execPath,args:[resolve('dist/index.js'),'stdio'],env:{LOCALMCP_ROOT:root,LOCALMCP_CONFIG:'/nonexistent/localmcp-test.json',LOCALMCP_TEST_INHERITED_ENV:inheritedEnv},stderr:'pipe'});
   await client.connect(transport); t.after(() => client.close());
   const tools = await client.listTools();
-  assert.equal(tools.tools.length,26);
+  assert.equal(tools.tools.length,12);
   assert.ok(tools.tools.some(t => t.name === 'run_command'));
   const call = (name: string,args: any) => client.callTool({name,arguments:args});
   assert.equal((await call('write_file',{path:'hello.txt',content:'hello world'})).isError,undefined);
@@ -46,9 +47,26 @@ test('real SDK stdio initialization and create/read/edit/list round trip', async
   assert.equal(await readFile(join(root,'hello.txt'),'utf8'),'hello MCP');
   assert.equal((await call('edit_file',{path:'hello.txt',oldText:'missing',newText:'bad'})).isError,true);
   assert.equal((await call('read_file',{path:'../no'})).isError,true);
-  const commandResult:any = await call('run_command',{command:'printf shell-enabled'});
+  const command = 'printf "%s" "$LOCALMCP_TEST_INHERITED_ENV"';
+  const commandResult:any = await call('run_command',{command});
   assert.equal(commandResult.isError,undefined);
-  assert.equal(JSON.parse(commandResult.content[0].text).output,'shell-enabled');
+  assert.equal(JSON.parse(commandResult.content[0].text).output,inheritedEnv);
+
+  const started:any = await call('manage_process',{action:'start',command});
+  assert.equal(started.isError,undefined);
+  const {processId} = JSON.parse(started.content[0].text);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const read:any = await call('manage_process',{action:'read',processId});
+    assert.equal(read.isError,undefined);
+    const result = JSON.parse(read.content[0].text);
+    if (!result.running && result.stdout.length >= inheritedEnv.length) {
+      assert.equal(result.exitCode,0);
+      assert.equal(result.stdout,inheritedEnv);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve,20));
+  }
+  assert.fail('Persistent process did not return the inherited environment variable');
 });
 test('HTTP URL credential, origin rejection and SDK round trip', async t => {
   const root = await temp(t), token = 'a'.repeat(64), port = 18000 + Math.floor(Math.random()*20000);
@@ -65,7 +83,7 @@ test('HTTP URL credential, origin rejection and SDK round trip', async t => {
   await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp/${token}`)));
   t.after(() => client.close());
   const tools = await client.listTools();
-  assert.equal(tools.tools.length,20);
+  assert.equal(tools.tools.length,10);
   assert.ok(!tools.tools.some(t => t.name === 'run_command'));
   assert.equal((await client.callTool({name:'run_command',arguments:{command:'pwd'}})).isError,true);
   const result = await client.callTool({name:'write_file',arguments:{path:'http.txt',content:'over HTTP'}});

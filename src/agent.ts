@@ -15,10 +15,10 @@ const DEFAULT_PUBLIC_WORKER_URL='https://localmcp-relay.daodao973597.workers.dev
 
 await mkdir(stateDir,{recursive:true,mode:0o700});
 const pidFile=resolve(stateDir,'agent.pid');
-let closing = false, ready = false, mcpUrl: string | null = null;
+let closing = false, ready = false, mcpUrl: string | null = null, oauthUrl: string | null = null;
 let local: ChildProcess | undefined, socket: WebSocket | undefined, reconnect: ReturnType<typeof setTimeout> | undefined;
 let reloading: Promise<void> | undefined;
-const closeControl = await serveControl(() => ({status: 'running', pid: process.pid, url: mcpUrl,
+const closeControl = await serveControl(() => ({status: 'running', pid: process.pid, url: mcpUrl, oauthUrl,
   config: resolve(process.env.LOCALMCP_CONFIG || resolve(stateDir, 'localmcp.json')), log: logFile, ready}),
   () => stop(), () => reloading ??= reloadLocal().finally(() => {reloading = undefined;}));
 await writeFile(pidFile,String(process.pid),{mode:0o600});
@@ -100,14 +100,15 @@ if (!localReady || closing) {stop(1);} else {
   let attempt=0, busy=false;
   const mcpPath=settings.deviceId?`/mcp/${settings.deviceId}/${settings.mcpToken}`:`/mcp/${settings.mcpToken}`;
   mcpUrl=new URL(mcpPath,origin).href;
-  await writeFile(resolve(stateDir,'connection.json'),JSON.stringify({url:mcpUrl,authentication:'none',transport:'worker-websocket',deviceId:settings.deviceId,root:process.env.LOCALMCP_ROOT||process.cwd()},null,2),{mode:0o600});
+  oauthUrl=settings.deviceId?new URL(`/mcp/${settings.deviceId}`,origin).href:null;
+  await writeFile(resolve(stateDir,'connection.json'),JSON.stringify({url:mcpUrl,oauthUrl,authentication:'none',transport:'worker-websocket',deviceId:settings.deviceId,root:process.env.LOCALMCP_ROOT||process.cwd()},null,2),{mode:0o600});
   const wsUrl=new URL(settings.deviceId?`/agent/${settings.deviceId}`:'/agent',origin);wsUrl.protocol=origin.protocol==='https:'?'wss:':'ws:';
   function connect() {
     if (closing) return;
     const ws=new WebSocket(wsUrl,{headers:{Authorization:`Bearer ${settings.agentToken}`},handshakeTimeout:15000,maxPayload:160000});socket=ws;
     let assembly: Assembly | undefined, requestId: string | undefined, pong=Date.now();
     const heartbeat=setInterval(()=>{if(ws.readyState!==WebSocket.OPEN)return;if(Date.now()-pong>65000){ws.terminate();return;}ws.send('ping');},25000);
-    ws.on('open',()=>{ready=true;attempt=0; console.log(`LocalMCP is running\n\nMCP URL:\n${mcpUrl}\n\nAuthentication: None\nConfig: ~/.localmcp/localmcp.json\n\nUse localmcp stop to stop.`);});
+    ws.on('open',()=>{ready=true;attempt=0; console.log(`LocalMCP is running\n\nMCP URL (No Auth):\n${mcpUrl}${oauthUrl?`\n\nOAuth URL (OAuth 2.1 PKCE):\n${oauthUrl}`:''}\n\nConfig: ~/.localmcp/localmcp.json\n\nUse localmcp stop to stop.`);});
     const respond=(id:string,value:unknown)=>{if(ws.readyState===WebSocket.OPEN)for(const frame of frames(id,value))ws.send(frame);};
     ws.on('message', async raw=>{
       const message=raw.toString();if(message==='pong'){pong=Date.now();return;}
